@@ -9,6 +9,10 @@ on:
         default: '5000'
         type: string
 
+concurrency:
+  group: download-upload
+  cancel-in-progress: false
+
 jobs:
   retry:
     runs-on: ubuntu-latest
