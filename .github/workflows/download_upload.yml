@@ -52,7 +52,7 @@ jobs:
           node-version: '24'
 
       - name: Install dependencies
-        run: pip install "yt-dlp[default]" internetarchive
+        run: pip install "yt-dlp[default]" yt-dlp-ejs internetarchive
 
       - name: Configure Internet Archive
         env:
