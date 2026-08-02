@@ -21,17 +21,6 @@ on:
         required: false
         type: string
 
-permissions:
-  contents: write
-  actions: write
-
-# Only one run of this workflow at a time. A resumed run's self-dispatch,
-# or someone manually clicking "Run workflow" again, waits in the queue
-# instead of racing the in-progress run for log.json/completed.json.
-concurrency:
-  group: download-upload
-  cancel-in-progress: false
-
 jobs:
   download-upload:
     runs-on: ubuntu-latest
@@ -64,13 +53,15 @@ jobs:
       - name: Write YouTube cookies
         run: echo "${{ secrets.YT_COOKIES }}" > cookies.txt
 
+      - name: Debug yt-dlp directly
+        run: |
+          yt-dlp -v --cookies cookies.txt --extractor-args "youtube:player_client=web,mweb,android" "https://youtu.be/lYMBABCE530" --skip-download
+
       - name: Run downloader
-        id: run
         env:
           IA_EMAIL: ${{ secrets.IA_EMAIL }}
           IA_PASSWORD: ${{ secrets.IA_PASSWORD }}
         run: |
-          set +e
           NODE_BIN=$(which node)
           python downloader.py \
             "${{ github.event.inputs.playlist_url }}" \
@@ -79,13 +70,8 @@ jobs:
             "cookies.txt" \
             "$NODE_BIN" \
             "${{ github.event.inputs.max_videos }}"
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
-      # Always commit progress, even if the downloader stopped early due to
-      # the runtime budget or an abort - otherwise a timed-out run's
-      # progress never makes it back into log.json for the next run to see.
       - name: Commit updated completed.json
-        if: always()
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
@@ -95,27 +81,3 @@ jobs:
           git fetch origin main
           git rebase origin/main || git rebase --abort
           git push origin HEAD:main || (git pull --rebase origin main && git push origin HEAD:main)
-
-      # exit code 3 = the downloader ran out of its runtime budget with
-      # videos still left to process. Re-dispatch this same workflow with
-      # the same inputs so it picks up exactly where it left off.
-      - name: Continue in a new run if timed out
-        if: steps.run.outputs.exit_code == '3'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          PLAYLIST_URL=$(jq -Rs . <<< "${{ github.event.inputs.playlist_url }}")
-          COLLECTION_NAME=$(jq -Rs . <<< "${{ github.event.inputs.collection_name }}")
-          curl -sS -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/download_upload.yml/dispatches" \
-            -d "{\"ref\":\"${{ github.ref_name }}\",\"inputs\":{\"playlist_url\":$PLAYLIST_URL,\"collection_name\":$COLLECTION_NAME,\"max_filesize_mb\":\"${{ github.event.inputs.max_filesize_mb }}\",\"max_videos\":\"${{ github.event.inputs.max_videos }}\"}}"
-          echo "dispatched a new run to continue this job"
-
-      # exit code 1 = hard error or too many consecutive upload failures.
-      # Fail the job so it shows red in the Actions tab instead of silently
-      # succeeding, since this needs a human to look at it.
-      - name: Fail job on error or abort
-        if: steps.run.outputs.exit_code == '1'
-        run: exit 1
