@@ -139,7 +139,7 @@ def make_opts(url, cookiefile, node_path, flat=False):
     opts = {}
 
     if is_youtube(url):
-        opts['extractor_args'] = {'youtube': {'player_client': ['android', 'web']}}
+        opts['extractor_args'] = {'youtube': {'player_client': ['web', 'mweb', 'android']}}
         if node_path:
             opts['js_runtimes'] = {'node': {'path': node_path}}
         if cookiefile:
