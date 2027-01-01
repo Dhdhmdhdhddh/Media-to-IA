@@ -1,45 +1,44 @@
-name: FR24 app history
+name: FR24 website history
 
-# Second step: make a small clean set from the first run, then remove the big one.
+# Runs by itself when this branch changes. Uses no passwords or keys of its own.
 on:
   push:
     branches: [fr24-history]
-    paths: [fr24_sheets.py, .github/workflows/fr24_history.yml]
+    paths: [home.js, images.py, sheet.py, .github/workflows/fr24_history.yml]
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
-  sheets:
+  collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [home, images]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - uses: actions/download-artifact@v4
+      - run: pip install requests pillow
+      - if: matrix.part == 'home'
+        run: npm install --no-save playwright && npx playwright install --with-deps chromium && node home.js
+      - if: matrix.part == 'images'
+        run: python -u images.py
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: fr24-history
-          path: big
-          run-id: 53113069709
-          github-token: ${{ github.token }}
-      - run: pip install pillow
-      - run: python -u fr24_sheets.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fr24-clean
-          path: clean
+          name: website-${{ matrix.part }}
+          path: ${{ matrix.part }}
           retention-days: 3
-      - name: Put the sheets on this branch
+      - if: always()
+        name: Put the overview on this branch
         run: |
+          python sheet.py ${{ matrix.part }}
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
           git add sheets
-          git commit -m "Dated sheets of old app screenshots"
-          git push origin HEAD:fr24-history
-      - name: Remove the big collection
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/18393072650"
+          git commit -m "Website history: ${{ matrix.part }}"
+          for i in 1 2 3; do git pull --rebase origin fr24-history && git push origin HEAD:fr24-history && break; sleep 5; done
