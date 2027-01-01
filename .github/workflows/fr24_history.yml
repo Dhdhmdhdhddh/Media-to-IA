@@ -8,18 +8,18 @@ permissions:
 jobs:
   last:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: |
           mkdir -p last
           while read -r name url; do
-            for try in 1 2 3 4; do
-              curl -sSL -m 40 -o "last/$name.${url##*.}" "https://web.archive.org/web/20151023id_/$url" && file "last/$name.${url##*.}" | grep -q image && break
-              sleep 12
+            for try in 1 2 3; do
+              curl -sSL --connect-timeout 30 -m 90 -o "last/$name.${url##*.}" "https://web.archive.org/web/20151023id_/$url" && file "last/$name.${url##*.}" | grep -q image && break
+              sleep 20
             done
             sleep 3
           done < last.txt
-          file last/*
+          file last/* | tee last/files.txt
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add last && git commit -qm "Website history: last pictures" && git push -q
