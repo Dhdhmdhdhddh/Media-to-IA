@@ -1,28 +1,45 @@
 name: FR24 app history
 
-# Runs by itself when this branch changes. Uses no passwords or keys.
+# Second step: make a small clean set from the first run, then remove the big one.
 on:
   push:
     branches: [fr24-history]
-    paths: [fr24_history.py, .github/workflows/fr24_history.yml]
+    paths: [fr24_sheets.py, .github/workflows/fr24_history.yml]
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
-  collect:
+  sheets:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install requests pillow
-      - run: python -u fr24_history.py
-      - if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: fr24-history
-          path: out
+          path: big
+          run-id: 53113069709
+          github-token: ${{ github.token }}
+      - run: pip install pillow
+      - run: python -u fr24_sheets.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fr24-clean
+          path: clean
           retention-days: 3
+      - name: Put the sheets on this branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add sheets
+          git commit -m "Dated sheets of old app screenshots"
+          git push origin HEAD:fr24-history
+      - name: Remove the big collection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/18393072650"
