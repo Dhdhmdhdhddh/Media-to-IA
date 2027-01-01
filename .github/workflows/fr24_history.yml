@@ -1,44 +1,25 @@
-name: FR24 website history
-
-# Runs by itself when this branch changes. Uses no passwords or keys of its own.
+name: FR24 history
 on:
   push:
     branches: [fr24-history]
-    paths: [home.js, images.py, sheet.py, .github/workflows/fr24_history.yml]
-
+    paths: [last.txt]
 permissions:
   contents: write
-
 jobs:
-  collect:
+  last:
     runs-on: ubuntu-latest
-    timeout-minutes: 65
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [home, images]
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install requests pillow
-      - if: matrix.part == 'home'
-        run: npm install --no-save playwright && npx playwright install --with-deps chromium && node home.js
-      - if: matrix.part == 'images'
-        run: python -u images.py
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: website-${{ matrix.part }}
-          path: ${{ matrix.part }}
-          retention-days: 3
-      - if: always()
-        name: Put the overview on this branch
-        run: |
-          python sheet.py ${{ matrix.part }}
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git add sheets
-          git commit -m "Website history: ${{ matrix.part }}"
-          for i in 1 2 3; do git pull --rebase origin fr24-history && git push origin HEAD:fr24-history && break; sleep 5; done
+      - run: |
+          mkdir -p last
+          while read -r name url; do
+            for try in 1 2 3 4; do
+              curl -sSL -m 40 -o "last/$name.${url##*.}" "https://web.archive.org/web/20151023id_/$url" && file "last/$name.${url##*.}" | grep -q image && break
+              sleep 12
+            done
+            sleep 3
+          done < last.txt
+          file last/*
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add last && git commit -qm "Website history: last pictures" && git push -q
