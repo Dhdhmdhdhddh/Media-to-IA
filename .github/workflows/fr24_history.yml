@@ -2,24 +2,26 @@ name: FR24 history
 on:
   push:
     branches: [fr24-history]
-    paths: [last.txt]
+    paths: [.github/workflows/fr24_history.yml]
 permissions:
   contents: write
+  actions: read
 jobs:
   last:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: website-images
+          run-id: 53118951718
+          github-token: ${{ github.token }}
+          path: /tmp/images
       - run: |
-          mkdir -p last
-          while read -r name url; do
-            for try in 1 2 3; do
-              curl -sSL --connect-timeout 30 -m 90 -o "last/$name.${url##*.}" "https://web.archive.org/web/20151023id_/$url" && file "last/$name.${url##*.}" | grep -q image && break
-              sleep 20
-            done
-            sleep 3
-          done < last.txt
-          file last/* | tee last/files.txt
+          rm -rf last && mkdir last
+          find /tmp/images -type f | head -5
+          find /tmp/images -type f -name '*20151023*' -exec cp {} last/ \;
+          ls last | wc -l
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add last && git commit -qm "Website history: last pictures" && git push -q
+          git add -A last && git commit -qm "Website history: last pictures" && git push -q
